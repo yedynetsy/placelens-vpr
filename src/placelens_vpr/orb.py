@@ -1,4 +1,4 @@
-"""Extract ORB keypoints and binary descriptors from RGB images."""
+"""Extract and match ORB features."""
 
 import cv2
 import numpy as np
@@ -15,3 +15,33 @@ def extract_orb(
     if descriptors is None:
         descriptors = np.empty((0, orb.descriptorSize()), dtype=np.uint8)
     return tuple(keypoints), descriptors
+
+
+def match_orb(
+    query_descriptors: NDArray[np.uint8],
+    reference_descriptors: NDArray[np.uint8],
+) -> tuple[cv2.DMatch, ...]:
+    """Keep pairs that are each other's nearest neighbor by Hamming distance."""
+    if len(query_descriptors) == 0 or len(reference_descriptors) == 0:
+        return ()
+    matcher = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
+    return tuple(matcher.match(query_descriptors, reference_descriptors))
+
+
+def match_orb_ratio(
+    query_descriptors: NDArray[np.uint8],
+    reference_descriptors: NDArray[np.uint8],
+    ratio: float = 0.8,
+) -> tuple[cv2.DMatch, ...]:
+    """Keep a query's best Hamming match if it clearly beats its runner-up."""
+    if not 0 < ratio < 1:
+        raise ValueError("ratio must be between 0 and 1")
+    if len(query_descriptors) == 0 or len(reference_descriptors) < 2:
+        return ()
+
+    matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
+    neighbors = matcher.knnMatch(query_descriptors, reference_descriptors, k=2)
+    return tuple(
+        best for best, runner_up in neighbors
+        if best.distance < ratio * runner_up.distance
+    )
