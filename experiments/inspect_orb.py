@@ -13,14 +13,14 @@ def main() -> None:
     project_root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset-root", type=Path, default=project_root / "data/gardens_point")
-    parser.add_argument("--output", type=Path, help="Output JPG (default: data/previews/<frame>.jpg)")
+    parser.add_argument("--output", type=Path, help="Output JPG (default: data/previews/inspect_orb/<frame>.jpg)")
     args = parser.parse_args()
 
     dataset = GardensPointDataset(args.dataset_root)
     # Available image numbers: 20-29, 70-79, 120-129, 170-179
     image_set, image_number = "day_right", 76
     filename = f"Image{image_number:03d}.jpg"
-    output = args.output or project_root / "data/previews" / f"orb_{image_set}_{filename}"
+    output = args.output or project_root / "data/previews/inspect_orb" / f"orb_{image_set}_{filename}"
     image_rgb = dataset.load_image(image_set, image_number)
     keypoints, descriptors = extract_orb(image_rgb)
     if len(keypoints) != len(descriptors):
