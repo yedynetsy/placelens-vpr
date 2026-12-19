@@ -1,5 +1,8 @@
 """Extract and match ORB features."""
 
+from collections.abc import Sequence
+from typing import Literal
+
 import cv2
 import numpy as np
 from numpy.typing import NDArray
@@ -45,3 +48,36 @@ def match_orb_ratio(
         best for best, runner_up in neighbors
         if best.distance < ratio * runner_up.distance
     )
+
+
+GeometryModel = Literal["affine", "homography"]
+
+
+def geometric_inliers(
+    query_points: Sequence[cv2.KeyPoint],
+    reference_points: Sequence[cv2.KeyPoint],
+    matches: Sequence[cv2.DMatch],
+    model: GeometryModel,
+) -> NDArray[np.bool_]:
+    """Return a RANSAC inlier mask in match order, using reference-image pixels."""
+    if model not in ("affine", "homography"):
+        raise ValueError(f"Unknown geometry model: {model!r}")
+    minimum = 3 if model == "affine" else 4
+    if len(matches) < minimum:
+        return np.zeros(len(matches), dtype=np.bool_)
+
+    source = np.asarray([query_points[m.queryIdx].pt for m in matches], dtype=np.float32)
+    target = np.asarray([reference_points[m.trainIdx].pt for m in matches], dtype=np.float32)
+    if model == "affine":
+        transform, mask = cv2.estimateAffine2D(
+            source, target, method=cv2.RANSAC, ransacReprojThreshold=3.0,
+            maxIters=2000, confidence=0.99, refineIters=0,
+        )
+    else:
+        transform, mask = cv2.findHomography(
+            source, target, method=cv2.RANSAC, ransacReprojThreshold=3.0,
+            maxIters=2000, confidence=0.99,
+        )
+    if transform is None or mask is None or not np.isfinite(transform).all():
+        return np.zeros(len(matches), dtype=np.bool_)
+    return mask.ravel().astype(np.bool_)
